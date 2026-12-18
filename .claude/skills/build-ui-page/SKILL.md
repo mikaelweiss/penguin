@@ -6,8 +6,8 @@ user-invocable: true
 
 # Build UI Page
 
-Routes a page build to the right pair of skills. Two design systems are
-installed here and they disagree, so pick before writing anything.
+Routes a page build to the right design rules. Two design systems apply here
+and they disagree, so pick before writing anything.
 
 ## 1. Read the spec
 
@@ -20,9 +20,9 @@ writing code.
 **Target in `apps/docs`.** Hand-authored HTML, no components, no shadcn.
 Load the `design` skill and follow it in full. Stop reading here.
 
-**Target in `apps/desktop` or `packages/ui`.** Load both `shadcn` and `design`.
-shadcn wins every conflict. See the UI section of the root `AGENTS.md` for
-which `design` rule files still apply and which are overridden.
+**Target in `apps/desktop` or `packages/ui`.** Follow the UI section of the root
+`AGENTS.md`. Use `design` only for layout, spacing, breakpoints, and typography;
+shadcn wins every conflict.
 
 ## 3. Inventory before building
 

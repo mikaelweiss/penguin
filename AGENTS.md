@@ -1,72 +1,59 @@
 # penguin
 
-Bun workspaces plus Nx. Bun is the runtime and the package manager.
-Never run npm, pnpm, or yarn.
-
-## Workspaces
-
-| Path              | Package                        | What it is                                            |
-| ----------------- | ------------------------------ | ----------------------------------------------------- |
-| `apps/desktop`    | `@mikaelweiss/penguin-desktop` | Tauri + Vite + React. Screens and Tauri IPC.          |
-| `apps/docs`       | `@mikaelweiss/penguin-docs`    | Bun server for `docs/*.html`. Its own Tailwind build.  |
-| `packages/engine` | `@mikaelweiss/penguin-engine`  | Workflow engine. No DOM, no React.                     |
-| `packages/terminal` | `@workspace/terminal`        | Terminal emulator vendored from t3code. Never hand-edited. |
-| `packages/ui`     | `@workspace/ui`                | shadcn primitives and theme tokens. No Tauri.          |
+Runs one TypeScript workflow file as a live process, with any coding agent CLI.
+Bun workspaces plus Nx. Bun is the runtime and package manager; never use npm, pnpm, or yarn.
 
 ## Commands
 
     bun install
-    bun run check                  # root tsc, then nx typecheck, then eslint
-    nx run-many -t typecheck       # apps/desktop, packages/terminal, packages/ui
-    eslint .
-    bun run desktop                # tauri dev, from anywhere
-    nx serve docs
+    bun run check        # root tsc, nx typecheck, nx test, eslint
+    bun run desktop      # Tauri dev app (plain `vite` opens a browser where every invoke() throws)
+    bun run docs         # serves docs/*.html via apps/docs
+    cd packages/engine && bun test
 
-Root `tsc` covers the Bun-side projects. `apps/desktop` and `packages/ui` are
-excluded from it and typecheck through their own configs.
+Root `tsc` covers the Bun-side projects. `apps/desktop`, `packages/ui`, and
+`packages/terminal` typecheck through their own configs via `nx run-many -t typecheck`.
 
-## UI
+## Boundaries
 
-Tailwind v4, CSS-first. There is no `tailwind.config.js` and none may be created.
-Everything is shadcn stock. Do not customize what the CLI generates.
+- Project tags in each `package.json` `nx.tags` drive `@nx/enforce-module-boundaries`
+  in `eslint.config.js`. A new workspace needs a tag and a `depConstraints` entry in the
+  same commit; an untagged project passes every boundary check.
+- `packages/engine`: no DOM, no React. `packages/ui`: presentational only, no Tauri,
+  no engine types. Anything needing `invoke()` or engine types goes in
+  `apps/desktop/src/components`. Import `@workspace/ui/components/<name>`, never relative
+  paths into `packages/`.
+- `apps/desktop`: Vite must keep ignoring `src-tauri` and stay on port 1420 with
+  `strictPort`. `app-icon.svg` is the only icon source; regenerate with `bun run icon`
+  in `apps/desktop`.
 
-**shadcn wins every disagreement.** The ui.sh `design`, `ideas`, and `ui` skills
-are installed, and their rule files contradict shadcn on buttons, form controls,
-icons, colors, cards, and dark mode. Where they conflict, shadcn is right.
-Take from ui.sh only what shadcn has no opinion on: page layout, spacing rhythm,
-responsive breakpoints, and Tailwind authoring style. In practice that means
-`general.md`, `flexbox-layout.md`, `responsive-design.md`, `section-layout.md`,
-and `typography.md`. Ignore `buttons.md`, `form-controls.md`, `icons.md`,
-`colors.md`, `surfaces.md`, `badges.md`, `tables.md`, `navigation.md`,
-`pagination.md`, `avatars.md`, and the color rules in `dark-mode.md`.
+## packages/terminal (vendored t3code terminal)
 
-Hand-rolled UI is a failure, not a fallback. In order, always:
+Never hand-edit `src/`. It is copied from t3code by `scripts/sync-t3-terminal.sh`, which
+reapplies `packages/terminal/patches/*`. Fixes go upstream, in penguin's glue, or as a new
+numbered patch generated with `git diff --relative=packages/terminal`. To upgrade, bump
+`SHA` in the script, rerun, review the diff. `types/*.d.ts` is the hand-written public
+API; update it if a resync changes the API.
 
-1. `bunx --bun shadcn@latest search <term>` and install what already exists.
-2. Compose installed primitives. A settings page is Tabs + Card + Field.
-3. Only if neither works, write a component, and say out loud that you did.
+## UI (apps/desktop, packages/ui)
 
-- Add components from the app:
-  `cd apps/desktop && bunx --bun shadcn@latest add <name>`.
-  Primitives land in `packages/ui/src/components`, composed blocks in
-  `apps/desktop/src/components`. Leave them where the CLI puts them.
-- Do not edit generated primitives. Change appearance with variants and tokens.
-- `className` carries layout only, never component color or typography.
-- Semantic tokens only: `bg-background`, `text-muted-foreground`, `bg-primary`.
-  No raw palette colors. No manual `dark:` color overrides.
-- Icons are lucide, `size-4`, colored with `text-*`.
-- The theme is the `nova` preset on a neutral base, in Geist Variable.
-  Change it with `bunx --bun shadcn@latest apply --preset <name>`.
-  Never hand-edit the OKLCH variables in `globals.css`.
-- Dialogs only. Never Sheet or Drawer. This is the one deliberate deviation
-  from stock shadcn. Do not "fix" it.
+`docs/ui.html` is the product UI spec. Tailwind v4, CSS-first: no `tailwind.config.js`.
+Everything is stock shadcn (`radix-nova` style, neutral base, Geist Variable).
 
-Design tokens live only in `packages/ui/src/styles/globals.css`.
-`apps/docs` is a separate hand-authored surface with its own stylesheet and no
-shadcn. The ui.sh `design` skill applies there in full.
+- Prefer, in order: `bunx --bun shadcn@latest search <term>` and install; compose
+  installed primitives; only then write a component, and say that you did.
+- Add components with `cd apps/desktop && bunx --bun shadcn@latest add <name>` and leave
+  them where the CLI puts them. Never edit generated primitives in
+  `packages/ui/src/components`; change appearance through variants and tokens. Run
+  `bunx --bun shadcn@latest diff` before upgrading one.
+- Tokens live only in `packages/ui/src/styles/globals.css`. Don't hand-edit its OKLCH
+  variables; use `bunx --bun shadcn@latest apply --preset <name>`. Its `@source` lines
+  make Tailwind scan the desktop app and terminal; a new React app needs a line.
+- Semantic tokens only, no raw palette colors, no manual `dark:` color overrides.
+  `className` carries layout only. Icons are lucide `size-4`, colored with `text-*`.
+- Dialogs only, never Sheet or Drawer. This deviation from stock shadcn is deliberate.
+- The ui.sh `design`/`ui`/`ideas` skills conflict with shadcn; shadcn wins. Use ui.sh only
+  for layout, spacing, responsive breakpoints, and typography.
 
-## Adding a workspace
-
-A package needs `package.json` with an `nx.tags` entry and a `tsconfig.json`.
-Add the new tag to `depConstraints` in `eslint.config.js` in the same commit.
-An untagged project passes every boundary check.
+`apps/docs` is a separate hand-authored surface with its own Tailwind build and no shadcn;
+the ui.sh `design` skill applies there in full.
